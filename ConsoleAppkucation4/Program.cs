@@ -95,6 +95,8 @@ public static class CommandExtensions
     }
 }
 
+// see https://www.youtube.com/watch?v=DzDAjbBBRyI&t=260s regarding the
+// MVC tech - the dos commands were add-ons to the YouTube course
 // -----------------------------------------------------------------------------
 // 4. MODEL (DATA & STORAGE)
 // Represents the raw data and how it is saved in memory.
