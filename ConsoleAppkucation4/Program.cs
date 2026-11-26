@@ -2,6 +2,76 @@
 
 namespace ConsoleAppkucation4;
 
+using System.Reflection;
+
+[AttributeUsage(AttributeTargets.Field)]
+public class CommandAttribute : Attribute
+{
+    public string Name { get; }
+    public string ShortName { get; }
+
+    public CommandAttribute(string name, string shortName)
+    {
+        Name = name;
+        ShortName = shortName;
+    }
+}
+
+public enum DosCommand
+{
+    [Command("list", "l")]
+    List,
+
+    [Command("add-person", "a")]
+    AddPerson,
+
+    [Command("show-person", "s")]
+    ShowPerson,
+
+    [Command("quit", "q")]
+    Quit
+}
+
+public static class CommandExtensions
+{
+    public static CommandAttribute GetMetadata(this DosCommand command)
+    {
+        var field = typeof(DosCommand).GetField(command.ToString());
+        return field?.GetCustomAttribute<CommandAttribute>()
+               ?? throw new InvalidOperationException($"Missing CommandAttribute on {command}");
+    }
+
+    public static string BuildPrompt()
+    {
+        var items = Enum.GetValues<DosCommand>()
+                        .Select(c => c.GetMetadata())
+                        .Select(m => $"{m.Name} or {m.ShortName}");
+
+        return $"Commands: {string.Join(", ", items)}: ";
+    }
+
+    public static bool TryParseCommand(string? input, out DosCommand result)
+    {
+        if (!string.IsNullOrWhiteSpace(input))
+        {
+            var trimmed = input.Trim();
+            foreach (var cmd in Enum.GetValues<DosCommand>())
+            {
+                var meta = cmd.GetMetadata();
+                if (trimmed.Equals(meta.Name, StringComparison.OrdinalIgnoreCase) ||
+                    trimmed.Equals(meta.ShortName, StringComparison.OrdinalIgnoreCase))
+                {
+                    result = cmd;
+                    return true;
+                }
+            }
+        }
+
+        result = default;
+        return false;
+    }
+}
+
 class Person
 {
     public int Id { get; set; }
@@ -112,15 +182,6 @@ class PeopleController
     }
 }
 
-public enum DosCommand
-{
-    [Description("list")]
-    List,
-    [Description("add-person")]
-    AddPerson,
-    [Description("show-person")]
-    ShowPerson
-}
 class Program
 {
     static void Main(string[] args)
@@ -128,40 +189,52 @@ class Program
         var personModel = new PeopleStore();
         var personController = new PeopleController(personModel);
 
-        personController.ListPeople();
-        const string ListCmd = "list";
-        const string ListCmdShort = "l";
-        const string AddPersonCmd = "add-person";
-        const string AddPersonCmdShort = "a";
-        const string ShowPersonCmd = "show-person";
-        const string ShowPersonCmdShort = "s";
-        const string QuitCmd = "quit";
-        const string QuitCmdShort = "q";
+        string prompt = CommandExtensions.BuildPrompt();
+
         while (true)
         {
-            Console.Write($"Commands: {ListCmd} or {ListCmdShort}, {AddPersonCmd} or {AddPersonCmdShort}, {ShowPersonCmd} or {ShowPersonCmdShort}, {QuitCmd} or {QuitCmdShort}: ");
+            Console.Write(prompt);
             var input = Console.ReadLine();
-            if (input == ListCmd || input == ListCmdShort)
-                personController.ListPeople().Render();
-            else if (input == AddPersonCmd || input == AddPersonCmdShort)
+
+            if (!CommandExtensions.TryParseCommand(input, out var command))
             {
-                Console.Write("Enter First Name: ");
-                var firstName = Console.ReadLine();
-                Console.Write("Enter Last Name: ");
-                var lastName = Console.ReadLine();
-                personController.AddPerson(firstName, lastName).Render();
-            }
-            else if (input == ShowPersonCmd || input == ShowPersonCmdShort)
-            {
-                Console.Write("Enter Person's GUID: ");
-                var id = (int) Convert.ToInt32(Console.ReadLine());
-                personController.DisplayPeople(id).Render();
-            } 
-            else if (input == QuitCmd || input == QuitCmdShort) {
-                break;
+                Console.WriteLine("Invalid command. Please try again.");
+                continue;
             }
 
+            switch (command)
+            {
+                case DosCommand.List:
+                    personController.ListPeople().Render();
+                    break;
+
+                case DosCommand.AddPerson:
+                    Console.Write("Enter First Name: ");
+                    var firstName = Console.ReadLine() ?? string.Empty;
+                    Console.Write("Enter Last Name: ");
+                    var lastName = Console.ReadLine() ?? string.Empty;
+                    personController.AddPerson(firstName, lastName).Render();
+                    break;
+
+                case DosCommand.ShowPerson:
+                    Console.Write("Enter Person's ID: ");
+                    if (int.TryParse(Console.ReadLine(), out int id))
+                    {
+                        var person = personModel.GetPersonById(id);
+                        if (person != null)
+                            personController.DisplayPeople(id).Render();
+                        else
+                            Console.WriteLine($"No person found with ID {id}.");
+                    }
+                    else
+                    {
+                        Console.WriteLine("Invalid ID. Please enter a number.");
+                    }
+                    break;
+
+                case DosCommand.Quit:
+                    return;
+            }
         }
-        Console.ReadKey();
     }
 }
