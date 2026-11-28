@@ -164,6 +164,7 @@ The [docs/](MvcConsoleApp/docs/) folder contains additional articles:
 - **refactorPgm.md** – Step-by-step refactoring guide
 - **adaptingToEventDriveOrReactiveProgramming.md** – Modernizing the pattern for event-driven systems
 - **abstractPeopleStore.md** – Generalizing the repository to other entity types
+- **CICD-Guide.md** – Complete guide to setting up GitHub Actions for your own .NET projects
 
 ## 🏛️ Why This Matters
 
