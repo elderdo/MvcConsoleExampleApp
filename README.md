@@ -1,5 +1,9 @@
 # MVC Console Example App
 
+[![Build Status](https://github.com/elderdo/MvcConsoleExampleApp/actions/workflows/build.yml/badge.svg)](https://github.com/elderdo/MvcConsoleExampleApp/actions)
+[![.NET 11.0](https://img.shields.io/badge/.NET-11.0-blue)](https://dotnet.microsoft.com)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
 A lightweight, educational demonstration of the **Model-View-Controller (MVC)** architecture pattern implemented in a C# console application. This project showcases how to build a clean, maintainable CLI application using dependency injection, generics, and proper separation of concerns.
 
 ## 📋 Overview
