@@ -6,7 +6,8 @@ Doing the refactoring yourself is a great way to solidify how the generic constr
 1. Recommended Folder & File Structure
 
    Assuming your project and root namespace are named PersonApp (adjust to match your .csproj name), break your #region blocks out like this:
-   text
+
+   ```text
    PersonApp/
    ├── Program.cs // Composition root only (setup & Run)
    ├── Models/
@@ -24,7 +25,8 @@ Doing the refactoring yourself is a great way to solidify how the generic constr
    ├── AppCommand.cs // Enum + [Description] attributes
    ├── CommandExtensions.cs // Reflection helpers for AppCommand
    └── CommandRouter.cs // Command parsing & route dictionary
-   Use code with caution.
+   ```
+
    (Note: Keep Program.cs as top-level statements without a namespace wrapper, as it serves as the entry point).
 
 2. How Namespaces Map to Folders
