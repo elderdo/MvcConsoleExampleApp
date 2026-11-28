@@ -1,293 +1,529 @@
-﻿using System.Reflection; // Needed to read custom [Command] labels attached to our enum
+﻿using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
+using System.ComponentModel;
+using System.Linq;
+using System.Reflection;
 
-namespace ConsoleAppkucation4;
-
-// -----------------------------------------------------------------------------
-// 1. CUSTOM ATTRIBUTE
-// An "Attribute" is like a sticky note you can attach to code elements.
-// Because C# enums can't hold text with hyphens (like "add-person"), we create
-// this sticky note to hold both the full command name and a short shortcut.
-// -----------------------------------------------------------------------------
-[AttributeUsage(AttributeTargets.Field)] // Restricts this sticky note to enum items (fields) only
-public class CommandAttribute : Attribute
+namespace MvcConsoleApp
 {
-    public string Name { get; }
-    public string ShortName { get; }
+    #region 1. Domain Models & Generic Entity Contracts
 
-    public CommandAttribute(string name, string shortName)
+    /// <summary>
+    /// Generic base contract for any entity with a strongly-typed primary key.
+    /// Using <typeparamref name="TId"/> allows entities to use int, Guid, string, etc.,
+    /// instead of hardcoding a single ID type.
+    /// </summary>
+    /// <typeparam name="TId">The type of the unique identifier (e.g., int, Guid).</typeparam>
+    public interface IEntity<TId>
     {
-        Name = name;
-        ShortName = shortName;
-    }
-}
-
-// -----------------------------------------------------------------------------
-// 2. COMMAND ENUM
-// A fixed list of all valid actions our app understands.
-// Each item gets a [Command] sticky note defining what the user actually types.
-// -----------------------------------------------------------------------------
-public enum DosCommand
-{
-    [Command("list", "l")]
-    List,
-
-    [Command("add-person", "a")]
-    AddPerson,
-
-    [Command("show-person", "s")]
-    ShowPerson,
-
-    [Command("quit", "q")]
-    Quit
-}
-
-// -----------------------------------------------------------------------------
-// 3. EXTENSION & HELPER CLASS
-// Must be "static" because it holds helper tools rather than object data.
-// -----------------------------------------------------------------------------
-public static class CommandExtensions
-{
-    // EXTENSION METHOD: Notice the keyword "this" before "DosCommand command".
-    // That "this" keyword lets us call this method directly on any DosCommand variable,
-    // like: myCommand.GetMetadata()
-    public static CommandAttribute GetMetadata(this DosCommand command)
-    {
-        // Use Reflection to look up the specific enum item and read its [Command] sticky note
-        var field = typeof(DosCommand).GetField(command.ToString());
-        return field?.GetCustomAttribute<CommandAttribute>()
-               ?? throw new InvalidOperationException($"Missing CommandAttribute on {command}");
+        TId Id { get; set; }
     }
 
-    // Automatically builds the menu text (e.g., "Commands: list or l, add-person or a...")
-    // by looping through every item in DosCommand and reading its sticky note.
-    public static string BuildPrompt()
+    /// <summary>
+    /// Domain model representing a Person, implementing IEntity with an integer primary key.
+    /// </summary>
+    public class Person : IEntity<int>
     {
-        var items = Enum.GetValues<DosCommand>()
-                        .Select(c => c.GetMetadata()) // Uses our extension method above!
-                        .Select(m => $"{m.Name} or {m.ShortName}");
+        public int Id { get; set; }
+        public string FirstName { get; set; } = string.Empty;
+        public string LastName { get; set; } = string.Empty;
+        public string Email { get; set; } = string.Empty;
 
-        return $"Commands: {string.Join(", ", items)}: ";
+        public string FullName => $"{FirstName} {LastName}".Trim();
     }
 
-    // Checks if the text the user typed matches any command's Name or ShortName.
-    // "out DosCommand result" hands back the matched enum value if found.
-    public static bool TryParseCommand(string? input, out DosCommand result)
+    #endregion
+
+    #region 2. Generic Repository Layer (Two-Parameter Constraints)
+
+    /// <summary>
+    /// Generic repository contract supporting both a custom entity type and a custom key type.
+    /// 
+    /// ANNOTATION — GENERIC CONSTRAINT SYNTAX & HOW IT WORKS:
+    ///   where T   : class, IEntity<TId>
+    ///   where TId : notnull
+    /// 
+    /// 1. 'where T : class'
+    ///    Restricts T to reference types only (classes, records, interfaces). Structs/primitives
+    ///    are rejected at compile time. This allows methods like GetById(TId id) to safely
+    ///    return 'T?' (null when an item is not found) without boxing or nullable-struct ambiguity.
+    /// 
+    /// 2. 'IEntity<TId>' (on T)
+    ///    Links the first type parameter (T) to the second type parameter (TId). It guarantees
+    ///    to the compiler that any type T passed into the repository implements IEntity<TId>
+    ///    and therefore exposes an 'Id' property of the exact type 'TId'.
+    /// 
+    /// 3. 'where TId : notnull'
+    ///    Ensures the key type TId cannot be a nullable type (such as int? or string?).
+    ///    This is required because ConcurrentDictionary<TKey, TValue> enforces a 'notnull'
+    ///    constraint on TKey so dictionary lookups never receive a null key.
+    /// </summary>
+    /// <typeparam name="T">The domain entity type.</typeparam>
+    /// <typeparam name="TId">The entity's primary key type.</typeparam>
+    public interface IRepository<T, TId>
+        where T : class, IEntity<TId>
+        where TId : notnull
     {
-        if (!string.IsNullOrWhiteSpace(input))
+        IEnumerable<T> GetAll();
+        T? GetById(TId id);
+        T Add(T entity);
+        bool Update(T entity);
+        bool Delete(TId id);
+    }
+
+    /// <summary>
+    /// Thread-safe in-memory implementation of IRepository<T, TId>.
+    /// 
+    /// ANNOTATION — HOW THE CONSTRAINTS ENABLE THIS IMPLEMENTATION:
+    /// - Because 'TId : notnull', we can pass TId directly into ConcurrentDictionary<TId, T>.
+    /// - Because 'T : IEntity<TId>', we can read and assign 'entity.Id' inside Add() and Update()
+    ///   without casting or reflection.
+    /// - Because 'Func<TId> idGenerator' is injected via constructor, this repository works
+    ///   with ANY key type (int auto-increment, Guid.NewGuid, custom string keys, etc.).
+    /// </summary>
+    public class InMemoryRepository<T, TId> : IRepository<T, TId>
+        where T : class, IEntity<TId>
+        where TId : notnull
+    {
+        private readonly ConcurrentDictionary<TId, T> _store = new();
+        private readonly Func<TId> _idGenerator;
+
+        /// <summary>
+        /// Initializes the repository with a key-generation strategy (e.g., auto-incrementing int or Guid.NewGuid).
+        /// </summary>
+        public InMemoryRepository(Func<TId> idGenerator)
         {
-            var trimmed = input.Trim(); // Remove accidental spaces before/after typing
-            foreach (var cmd in Enum.GetValues<DosCommand>())
-            {
-                var meta = cmd.GetMetadata();
+            _idGenerator = idGenerator ?? throw new ArgumentNullException(nameof(idGenerator));
+        }
 
-                // Compare ignoring uppercase/lowercase (so "L", "l", and "LIST" all work)
-                if (trimmed.Equals(meta.Name, StringComparison.OrdinalIgnoreCase) ||
-                    trimmed.Equals(meta.ShortName, StringComparison.OrdinalIgnoreCase))
+        public IEnumerable<T> GetAll() => _store.Values.OrderBy(e => e.Id);
+
+        public T? GetById(TId id)
+        {
+            // 'T : class' guarantees returning null here represents a missing reference object.
+            _store.TryGetValue(id, out var entity);
+            return entity;
+        }
+
+        public T Add(T entity)
+        {
+            ArgumentNullException.ThrowIfNull(entity);
+
+            // Safe to assign entity.Id because 'T : IEntity<TId>' guarantees Id has type TId.
+            entity.Id = _idGenerator();
+            _store[entity.Id] = entity;
+            return entity;
+        }
+
+        public bool Update(T entity)
+        {
+            ArgumentNullException.ThrowIfNull(entity);
+
+            // Safe to use entity.Id as a dictionary key because 'TId : notnull'.
+            if (!_store.ContainsKey(entity.Id))
+                return false;
+
+            _store[entity.Id] = entity;
+            return true;
+        }
+
+        public bool Delete(TId id) => _store.TryRemove(id, out _);
+    }
+
+    #endregion
+
+    #region 3. Command Metadata & Enum Extensions
+
+    /// <summary>
+    /// Custom attribute attaching short aliases and help descriptions to enum commands.
+    /// </summary>
+    [AttributeUsage(AttributeTargets.Field)]
+    public sealed class CommandMetaAttribute : Attribute
+    {
+        public string Alias { get; }
+        public string HelpText { get; }
+
+        public CommandMetaAttribute(string alias, string helpText)
+        {
+            Alias = alias;
+            HelpText = helpText;
+        }
+    }
+
+    /// <summary>
+    /// Strongly-typed application commands using [Description] for hyphenated CLI verbs.
+    /// </summary>
+    public enum AppCommand
+    {
+        [Description("list")]
+        [CommandMeta("ls", "List all people in the repository")]
+        List,
+
+        [Description("add-person")]
+        [CommandMeta("add", "Add a new person interactively")]
+        AddPerson,
+
+        [Description("show-person")]
+        [CommandMeta("show", "Show details for a person (e.g., show-person 1)")]
+        ShowPerson,
+
+        [Description("update-person")]
+        [CommandMeta("edit", "Update an existing person (e.g., update-person 1)")]
+        UpdatePerson,
+
+        [Description("delete-person")]
+        [CommandMeta("del", "Delete a person by ID (e.g., delete-person 1)")]
+        DeletePerson,
+
+        [Description("help")]
+        [CommandMeta("?", "Display available commands")]
+        Help,
+
+        [Description("exit")]
+        [CommandMeta("quit", "Exit the application")]
+        Exit
+    }
+
+    /// <summary>
+    /// Extension methods for converting between CLI strings and AppCommand enum values.
+    /// </summary>
+    public static class CommandExtensions
+    {
+        public static string GetVerb(this AppCommand command)
+        {
+            var field = typeof(AppCommand).GetField(command.ToString());
+            var attr = field?.GetCustomAttribute<DescriptionAttribute>();
+            return attr?.Description ?? command.ToString().ToLowerInvariant();
+        }
+
+        public static CommandMetaAttribute? GetMeta(this AppCommand command)
+        {
+            var field = typeof(AppCommand).GetField(command.ToString());
+            return field?.GetCustomAttribute<CommandMetaAttribute>();
+        }
+
+        public static bool TryParseCommand(string? input, out AppCommand command)
+        {
+            command = default;
+            if (string.IsNullOrWhiteSpace(input))
+                return false;
+
+            var normalized = input.Trim().ToLowerInvariant();
+
+            foreach (AppCommand candidate in Enum.GetValues<AppCommand>())
+            {
+                if (candidate.GetVerb().Equals(normalized, StringComparison.OrdinalIgnoreCase))
                 {
-                    result = cmd;
+                    command = candidate;
+                    return true;
+                }
+
+                var meta = candidate.GetMeta();
+                if (meta != null && meta.Alias.Equals(normalized, StringComparison.OrdinalIgnoreCase))
+                {
+                    command = candidate;
                     return true;
                 }
             }
+
+            return false;
         }
-
-        result = default;
-        return false; // No match found
-    }
-}
-
-// see https://www.youtube.com/watch?v=DzDAjbBBRyI&t=260s regarding the
-// MVC tech - the dos commands were add-ons to the YouTube course
-// -----------------------------------------------------------------------------
-// 4. MODEL (DATA & STORAGE)
-// Represents the raw data and how it is saved in memory.
-// -----------------------------------------------------------------------------
-class Person
-{
-    public int Id { get; set; }
-    public string FirstName { get; set; } = string.Empty;
-    public string LastName { get; set; } = string.Empty;
-}
-
-class PeopleStore
-{
-    private readonly LinkedList<Person> people;
-
-    public PeopleStore()
-    {
-        people = new LinkedList<Person>();
     }
 
-    // Searches the list for a person with a matching ID, or returns null if not found
-    public Person? GetPersonById(int id)
+    #endregion
+
+    #region 4. Views (UI Presentation Layer)
+
+    /// <summary>
+    /// Handles general application chrome, banners, prompts, help menus, and color-coded status feedback.
+    /// </summary>
+    public class MessageView
     {
-        return people.SingleOrDefault(p => p.Id == id);
-    }
-
-    // Assigns a sequential ID (0, 1, 2...) and adds the person to the end of the list
-    public void StorePerson(Person person)
-    {
-        person.Id = people.Count;
-        people.AddLast(person);
-    }
-
-    // Returns a safe snapshot array of everyone currently stored
-    public IEnumerable<Person> GetAllPeople()
-    {
-        return people.ToArray();
-    }
-}
-
-// -----------------------------------------------------------------------------
-// 5. VIEWS (DISPLAY / UI)
-// Responsible ONLY for printing information to the console screen.
-// -----------------------------------------------------------------------------
-interface IView
-{
-    void Render(); // Every view promises to have a Render() method
-}
-
-class DisplayPersonView : IView
-{
-    private readonly Person person;
-
-    public DisplayPersonView(Person person)
-    {
-        this.person = person;
-    }
-
-    public void Render()
-    {
-        Console.WriteLine($"{person.Id} - {person.FirstName} - {person.LastName}");
-    }
-}
-
-class ConfirmPersonView : IView
-{
-    private readonly Person person;
-
-    public ConfirmPersonView(Person person)
-    {
-        this.person = person;
-    }
-
-    public void Render()
-    {
-        Console.WriteLine($"Saved: {person.Id} - {person.FirstName} - {person.LastName}");
-    }
-}
-
-class DisplayPeopleView : IView
-{
-    private readonly IEnumerable<Person> people;
-
-    public DisplayPeopleView(IEnumerable<Person> people)
-    {
-        this.people = people;
-    }
-
-    public void Render()
-    {
-        // Wraps each Person in a DisplayPersonView and prints them one by one
-        people.Select(p => new DisplayPersonView(p))
-              .ToList()
-              .ForEach(view => view.Render());
-    }
-}
-
-// -----------------------------------------------------------------------------
-// 6. CONTROLLER (BRAIN / MIDDLEMAN)
-// Connects user actions to the data store and decides which View to show back.
-// -----------------------------------------------------------------------------
-class PeopleController
-{
-    private readonly PeopleStore store;
-
-    public PeopleController(PeopleStore store)
-    {
-        this.store = store;
-    }
-
-    public IView ListPeople()
-    {
-        return new DisplayPeopleView(store.GetAllPeople());
-    }
-
-    public IView AddPerson(string firstName, string lastName)
-    {
-        var person = new Person { FirstName = firstName, LastName = lastName };
-        store.StorePerson(person);
-        return new ConfirmPersonView(person);
-    }
-
-    public IView DisplayPeople(int id)
-    {
-        var person = store.GetPersonById(id)!;
-        return new DisplayPersonView(person);
-    }
-}
-
-// -----------------------------------------------------------------------------
-// 7. MAIN ENTRY POINT (APPLICATION LOOP)
-// -----------------------------------------------------------------------------
-class Program
-{
-    static void Main(string[] args)
-    {
-        // Set up our data storage and controller
-        var personModel = new PeopleStore();
-        var personController = new PeopleController(personModel);
-
-        // Build the prompt string once before the loop starts
-        string prompt = CommandExtensions.BuildPrompt();
-
-        // Infinite loop: keeps asking for commands until the user chooses Quit
-        while (true)
+        public void ShowWelcome()
         {
-            Console.Write(prompt);
-            var input = Console.ReadLine();
+            Console.ForegroundColor = ConsoleColor.Cyan;
+            Console.WriteLine("==========================================================");
+            Console.WriteLine("   Person Manager CLI (Generic IRepository<T, TId> MVC)   ");
+            Console.WriteLine("==========================================================");
+            Console.ResetColor();
+            Console.WriteLine("Type 'help' or '?' to view available commands.");
+        }
 
-            // Try to match what the user typed to a valid DosCommand
-            if (!CommandExtensions.TryParseCommand(input, out var command))
+        public void ShowHelp()
+        {
+            Console.WriteLine("Available Commands:");
+            Console.WriteLine(new string('-', 66));
+            foreach (AppCommand cmd in Enum.GetValues<AppCommand>())
             {
-                Console.WriteLine("Invalid command. Please try again.");
-                continue; // Jump back to the top of the while loop
+                var verb = cmd.GetVerb();
+                var meta = cmd.GetMeta();
+                var alias = meta != null ? $"({meta.Alias})" : string.Empty;
+                var desc = meta?.HelpText ?? string.Empty;
+                Console.WriteLine($"  {verb,-16} {alias,-8} {desc}");
+            }
+            Console.WriteLine(new string('-', 66));
+        }
+
+        public void ShowSuccess(string message) => WriteColored($"[OK] {message}", ConsoleColor.Green);
+
+        public void ShowError(string message) => WriteColored($"[ERROR] {message}", ConsoleColor.Red);
+
+        public void ShowInfo(string message) => WriteColored($"[INFO] {message}", ConsoleColor.Yellow);
+
+        public string Prompt(string label, string? defaultValue = null)
+        {
+            if (!string.IsNullOrEmpty(defaultValue))
+                Console.Write($"{label} [{defaultValue}]: ");
+            else
+                Console.Write($"{label}: ");
+
+            var input = Console.ReadLine()?.Trim();
+            return string.IsNullOrEmpty(input) && defaultValue != null ? defaultValue : (input ?? string.Empty);
+        }
+
+        private static void WriteColored(string text, ConsoleColor color)
+        {
+            Console.ForegroundColor = color;
+            Console.WriteLine(text);
+            Console.ResetColor();
+        }
+    }
+
+    /// <summary>
+    /// Handles domain-specific formatting for Person entities.
+    /// </summary>
+    public class PersonView
+    {
+        public void RenderList(IEnumerable<Person> people)
+        {
+            var items = people.ToList();
+            if (items.Count == 0)
+            {
+                Console.WriteLine("No records found.");
+                return;
             }
 
-            // Route the valid command to the right action
-            switch (command)
+             Console.WriteLine(new string('-', 62));
+            foreach (var p in items)
             {
-                case DosCommand.List:
-                    personController.ListPeople().Render();
-                    break;
+                Console.WriteLine($"{p.Id,-5} {p.FullName,-25} {p.Email,-30}");
+            }
+            Console.WriteLine();
+        }
 
-                case DosCommand.AddPerson:
-                    Console.Write("Enter First Name: ");
-                    var firstName = Console.ReadLine() ?? string.Empty;
-                    Console.Write("Enter Last Name: ");
-                    var lastName = Console.ReadLine() ?? string.Empty;
-                    personController.AddPerson(firstName, lastName).Render();
-                    break;
+        public void RenderDetails(Person person)
+        {
+            Console.WriteLine("--- Person Details ---");
+            Console.WriteLine($"  ID         : {person.Id}");
+            Console.WriteLine($"  First Name : {person.FirstName}");
+            Console.WriteLine($"  Last Name  : {person.LastName}");
+            Console.WriteLine($"  Email      : {person.Email}");
+            Console.WriteLine("----------------------");
+        }
+    }
 
-                case DosCommand.ShowPerson:
-                    Console.Write("Enter Person's ID: ");
-                    // TryParse safely checks if the user actually typed a valid integer
-                    if (int.TryParse(Console.ReadLine(), out int id))
-                    {
-                        var person = personModel.GetPersonById(id);
-                        if (person != null)
-                            personController.DisplayPeople(id).Render();
-                        else
-                            Console.WriteLine($"No person found with ID {id}.");
-                    }
-                    else
-                    {
-                        Console.WriteLine("Invalid ID. Please enter a number.");
-                    }
-                    break;
+    #endregion
 
-                case DosCommand.Quit:
-                    return; // Exits Main(), which cleanly closes the program
+    #region 5. Controller & Declarative Command Router
+
+    /// <summary>
+    /// Coordinates user commands between the generic IRepository<Person, int> and the Views.
+    /// </summary>
+    public class PersonController
+    {
+        private readonly IRepository<Person, int> _repository;
+        private readonly PersonView _personView;
+        private readonly MessageView _messageView;
+
+        public PersonController(
+            IRepository<Person, int> repository,
+            PersonView personView,
+            MessageView messageView)
+        {
+            _repository = repository;
+            _personView = personView;
+            _messageView = messageView;
+        }
+
+        public void List(string? _)
+        {
+            var people = _repository.GetAll();
+            _personView.RenderList(people);
+        }
+
+        public void Add(string? _)
+        {
+            _messageView.ShowInfo("Enter details for the new person:");
+            var firstName = _messageView.Prompt("First Name");
+            var lastName = _messageView.Prompt("Last Name");
+            var email = _messageView.Prompt("Email");
+
+            if (string.IsNullOrWhiteSpace(firstName) || string.IsNullOrWhiteSpace(lastName))
+            {
+                _messageView.ShowError("First name and last name are required.");
+                return;
+            }
+
+            var created = _repository.Add(new Person
+            {
+                FirstName = firstName,
+                LastName = lastName,
+                Email = email
+            });
+
+            _messageView.ShowSuccess($"Added '{created.FullName}' with ID {created.Id}.");
+        }
+
+        public void Show(string? arg)
+        {
+            if (!TryResolveId(arg, out var id))
+                return;
+
+            var person = _repository.GetById(id);
+            if (person is null)
+            {
+                _messageView.ShowError($"Person with ID {id} was not found.");
+                return;
+            }
+
+            _personView.RenderDetails(person);
+        }
+
+        public void Update(string? arg)
+        {
+            if (!TryResolveId(arg, out var id))
+                return;
+
+            var existing = _repository.GetById(id);
+            if (existing is null)
+            {
+                _messageView.ShowError($"Person with ID {id} was not found.");
+                return;
+            }
+
+            _messageView.ShowInfo($"Updating '{existing.FullName}' (press Enter to keep current value):");
+            existing.FirstName = _messageView.Prompt("First Name", existing.FirstName);
+            existing.LastName = _messageView.Prompt("Last Name", existing.LastName);
+            existing.Email = _messageView.Prompt("Email", existing.Email);
+
+            if (_repository.Update(existing))
+                _messageView.ShowSuccess($"Updated person ID {id}.");
+            else
+                _messageView.ShowError($"Failed to update person ID {id}.");
+        }
+
+        public void Delete(string? arg)
+        {
+            if (!TryResolveId(arg, out var id))
+                return;
+
+            if (_repository.Delete(id))
+                _messageView.ShowSuccess($"Deleted person ID {id}.");
+            else
+                _messageView.ShowError($"Person with ID {id} was not found.");
+        }
+
+        private bool TryResolveId(string? arg, out int id)
+        {
+            var raw = string.IsNullOrWhiteSpace(arg)
+                ? _messageView.Prompt("Enter Person ID")
+                : arg;
+
+            if (int.TryParse(raw, out id))
+                return true;
+
+            _messageView.ShowError($"'{raw}' is not a valid integer ID.");
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Parses raw CLI lines into (Command, Argument) pairs and dispatches via a route table.
+    /// </summary>
+    public class CommandRouter
+    {
+        private readonly Dictionary<AppCommand, Action<string?>> _routes;
+        private readonly MessageView _messageView;
+        private bool _isRunning = true;
+
+        public CommandRouter(PersonController controller, MessageView messageView)
+        {
+            _messageView = messageView;
+
+            _routes = new Dictionary<AppCommand, Action<string?>>
+            {
+                [AppCommand.List]         = controller.List,
+                [AppCommand.AddPerson]    = controller.Add,
+                [AppCommand.ShowPerson]   = controller.Show,
+                [AppCommand.UpdatePerson] = controller.Update,
+                [AppCommand.DeletePerson] = controller.Delete,
+                [AppCommand.Help]         = _ => _messageView.ShowHelp(),
+                [AppCommand.Exit]         = _ =>
+                {
+                    _messageView.ShowInfo("Goodbye!");
+                    _isRunning = false;
+                }
+            };
+        }
+
+        public void RunLoop()
+        {
+            _messageView.ShowWelcome();
+
+            while (_isRunning)
+            {
+                Console.Write("> ");
+                var line = Console.ReadLine();
+                if (string.IsNullOrWhiteSpace(line))
+                    continue;
+
+                var parts = line.Trim().Split(' ', 2, StringSplitOptions.RemoveEmptyEntries);
+                var verb = parts[0];
+                var arg = parts.Length > 1 ? parts[1] : null;
+
+                if (!CommandExtensions.TryParseCommand(verb, out var command))
+                {
+                    _messageView.ShowError($"Unknown command '{verb}'. Type 'help' for options.");
+                    continue;
+                }
+
+                if (_routes.TryGetValue(command, out var handler))
+                {
+                    handler(arg);
+                }
             }
         }
     }
+
+    #endregion
+
+    #region 6. Application Entry Point (Composition Root)
+
+    public static class Program
+    {
+        public static void Main()
+        {
+            // Key generator function passed into InMemoryRepository<Person, int>.
+            // Using Interlocked.Increment ensures thread-safe auto-incrementing integer IDs.
+            int nextId = 0;
+            IRepository<Person, int> personRepository =
+                new InMemoryRepository<Person, int>(() => System.Threading.Interlocked.Increment(ref nextId));
+
+            // Seed initial sample records
+            personRepository.Add(new Person { FirstName = "Ada", LastName = "Lovelace", Email = "ada@analytical.org" });
+            personRepository.Add(new Person { FirstName = "Grace", LastName = "Hopper", Email = "grace@compiler.mil" });
+
+            // Wire up Views, Controller, and Router
+            var messageView = new MessageView();
+            var personView = new PersonView();
+            var controller = new PersonController(personRepository, personView, messageView);
+            var router = new CommandRouter(controller, messageView);
+
+            // Start the CLI loop
+            router.RunLoop();
+        }
+    }
+
+    #endregion
 }
