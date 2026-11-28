@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-namespace ConsoleAppkucation4.Decoupled;
+namespace MvcConsoleApp.Decoupled;
 
 // =============================================================================
 // 1. MODEL & DATA ACCESS LAYER
@@ -70,7 +70,7 @@ public class PeopleStore : IPeopleStore
 // =============================================================================
 // Why do we need an IPeopleView interface?
 // In traditional apps, the Controller directly references a Form or Window.
-// That creates "tight coupling"â€”you can't run or test your logic without opening a window.
+// That creates "tight coupling"—you can't run or test your logic without opening a window.
 // Instead, IPeopleView defines a "remote control" contract:
 //   - Properties = Textboxes the Controller can read from.
 //   - Methods    = Labels/Lists the Controller can send data to.
@@ -322,7 +322,7 @@ public class Program
         var controller = new PeopleController(view, store);
 
         // STEP 3: Run the UI Simulation!
-        // Watch how we ONLY interact with 'view' belowâ€”we never call methods on 
+        // Watch how we ONLY interact with 'view' below—we never call methods on 
         // 'controller' or 'store' directly. Everything happens through events!
 
         // Action A: User types "Ada Lovelace" and clicks the "Add" button.

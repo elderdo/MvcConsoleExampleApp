@@ -1,4 +1,4 @@
 <Solution>
-  <Project Path="ConsoleAppkucation4/ConsoleAppkucation4.csproj" />
+  <Project Path="MvcConsoleApp/MvcConsoleApp.csproj"/>
   <Project Path="DecoupledExample/DecoupledExample.csproj" />
 </Solution>
