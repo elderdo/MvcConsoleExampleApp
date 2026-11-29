@@ -21,15 +21,18 @@ This guide explains how to set up and use **GitHub Actions** (Continuous Integra
 **CI/CD** stands for **Continuous Integration** and **Continuous Deployment**:
 
 ### Continuous Integration (CI)
+
 Automatically builds and tests your code every time you push changes to GitHub. This catches bugs early.
 
 **Benefits:**
+
 - ✅ Catch breaking changes immediately
 - ✅ No need to manually run builds
 - ✅ Everyone knows if the code is working
 - ✅ Save time and prevent "it works on my machine" problems
 
 ### Continuous Deployment (CD)
+
 Automatically deploys your code to production or staging environments (we're not doing this in this example, but it's the next step).
 
 **Without CI/CD:** You push code → hope it builds → hope tests pass → manually check everything  
@@ -41,7 +44,7 @@ Automatically deploys your code to production or staging environments (we're not
 
 Here's what happens when you push to GitHub:
 
-```
+```text
 You push code to GitHub
         ↓
 GitHub Actions triggers automatically
@@ -67,7 +70,7 @@ Badge in README turns green ✅ or red ❌
 
 For CI/CD to work, you need this folder structure in your repository root:
 
-```
+```text
 YourRepository/
 ├── .github/
 │   └── workflows/
@@ -91,6 +94,7 @@ Here's the workflow file explained line-by-line:
 ```yaml
 name: Build and Test
 ```
+
 **What:** The name displayed in GitHub's Actions tab
 **Why:** Makes it easy to identify which workflow is running
 
@@ -99,17 +103,20 @@ name: Build and Test
 ```yaml
 on:
   push:
-    branches: [ main, master, develop ]
+    branches: [main, master, develop]
   pull_request:
-    branches: [ main, master, develop ]
+    branches: [main, master, develop]
 ```
+
 **What:** When this workflow runs
-**Why:** 
+**Why:**
+
 - Runs on every `push` to those branches
 - Also runs when a PR is opened/updated against those branches
 - Skips feature branches to save time and money
 
 **Common variations:**
+
 ```yaml
 # Run on every push to any branch
 on: [push]
@@ -132,8 +139,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
 ```
+
 **What:** Create a job called "build" running on Ubuntu
-**Why:** 
+**Why:**
+
 - Ubuntu is free for open-source repos
 - For private repos, the first 2000 minutes/month are free
 - Could also use `windows-latest` or `macos-latest`
@@ -145,6 +154,7 @@ steps:
   - name: Checkout code
     uses: actions/checkout@v4
 ```
+
 **What:** Download your repository code to the runner machine
 **Why:** The machine needs your source code to build it
 **`uses: actions/checkout@v4`:** This is a pre-built GitHub Action (like a plugin)
@@ -155,13 +165,15 @@ steps:
 - name: Setup .NET
   uses: actions/setup-dotnet@v4
   with:
-    dotnet-version: '11.0.x'
+    dotnet-version: "11.0.x"
 ```
+
 **What:** Install .NET 11.0
 **Why:** The runner machine doesn't have .NET pre-installed
 **`11.0.x`:** Use any patch version of .NET 11.0 (e.g., 11.0.1, 11.0.2, etc.)
 
 **For other versions:**
+
 ```yaml
 dotnet-version: '8.0.x'   # Latest .NET 8
 dotnet-version: '7.0.100' # Specific version
@@ -173,6 +185,7 @@ dotnet-version: '7.0.100' # Specific version
 - name: Restore dependencies
   run: dotnet restore
 ```
+
 **What:** Download NuGet packages
 **Why:** Your projects depend on NuGet packages listed in `.csproj` files
 **`run`:** Execute a command directly (not a pre-built action)
@@ -183,6 +196,7 @@ dotnet-version: '7.0.100' # Specific version
 - name: Build solution
   run: dotnet build --configuration Release --no-restore
 ```
+
 **What:** Compile your code
 **Why:** Catches syntax errors and compilation problems
 **`--configuration Release`:** Build in Release mode (optimized)
@@ -194,6 +208,7 @@ dotnet-version: '7.0.100' # Specific version
 - name: Run tests
   run: dotnet test --configuration Release --no-build --verbosity normal
 ```
+
 **What:** Execute unit tests
 **Why:** Ensures code behaves as expected
 **`--no-build`:** Skip rebuild since we just built
@@ -220,31 +235,31 @@ name: Build and Test
 
 on:
   push:
-    branches: [ main, master, develop ]
+    branches: [main, master, develop]
   pull_request:
-    branches: [ main, master, develop ]
+    branches: [main, master, develop]
 
 jobs:
   build:
     runs-on: ubuntu-latest
-    
+
     steps:
-    - name: Checkout code
-      uses: actions/checkout@v4
-    
-    - name: Setup .NET
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: '8.0.x'  # Change to your .NET version
-    
-    - name: Restore dependencies
-      run: dotnet restore
-    
-    - name: Build solution
-      run: dotnet build --configuration Release --no-restore
-    
-    - name: Run tests
-      run: dotnet test --configuration Release --no-build --verbosity normal
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "8.0.x" # Change to your .NET version
+
+      - name: Restore dependencies
+        run: dotnet restore
+
+      - name: Build solution
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Run tests
+        run: dotnet test --configuration Release --no-build --verbosity normal
 ```
 
 **Important:** YAML is whitespace-sensitive. Use spaces, not tabs!
@@ -253,10 +268,10 @@ jobs:
 
 Change these to match your setup:
 
-| Setting | Default | Change to |
-|---------|---------|-----------|
-| `dotnet-version` | `'11.0.x'` | Your target framework (e.g., `'8.0.x'`, `'7.0.x'`) |
-| `branches` | `main, master, develop` | Your actual branch names |
+| Setting          | Default                 | Change to                                          |
+| ---------------- | ----------------------- | -------------------------------------------------- |
+| `dotnet-version` | `'11.0.x'`              | Your target framework (e.g., `'8.0.x'`, `'7.0.x'`) |
+| `branches`       | `main, master, develop` | Your actual branch names                           |
 
 ### Step 4: Commit and Push
 
@@ -304,10 +319,12 @@ Add this to the top of your `README.md`:
 ```
 
 Replace:
+
 - `YOUR-USERNAME` with your GitHub username
 - `YOUR-REPO` with your repository name
 
 For example, our repo:
+
 ```markdown
 [![Build Status](https://github.com/elderdo/MvcConsoleExampleApp/actions/workflows/build.yml/badge.svg)](https://github.com/elderdo/MvcConsoleExampleApp/actions)
 ```
@@ -326,16 +343,16 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        dotnet-version: ['7.0.x', '8.0.x', '11.0.x']
-    
+        dotnet-version: ["7.0.x", "8.0.x", "11.0.x"]
+
     steps:
-    - uses: actions/checkout@v4
-    
-    - name: Setup .NET ${{ matrix.dotnet-version }}
-      uses: actions/setup-dotnet@v4
-      with:
-        dotnet-version: ${{ matrix.dotnet-version }}
-    
+      - uses: actions/checkout@v4
+
+      - name: Setup .NET ${{ matrix.dotnet-version }}
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: ${{ matrix.dotnet-version }}
+
     # ... rest of steps
 ```
 
@@ -346,7 +363,7 @@ This runs the entire workflow 3 times, once for each .NET version.
 ```yaml
 on:
   push:
-    branches: [ main ]
+    branches: [main]
 ```
 
 ### Add Code Coverage
@@ -365,7 +382,7 @@ If you use a code coverage tool like Codecov:
 ```yaml
 on:
   schedule:
-    - cron: '0 2 * * *'  # Every day at 2 AM UTC
+    - cron: "0 2 * * *" # Every day at 2 AM UTC
 ```
 
 ### Run Only on Windows
@@ -381,9 +398,10 @@ runs-on: windows-latest
 ### "Build Failed" but Works Locally
 
 **Possible causes:**
+
 1. **Different .NET version** – Your local .NET differs from the workflow
    - Fix: Update `dotnet-version` in workflow to match
-   
+
 2. **NuGet package not found** – A package might not exist on the build machine
    - Fix: Check `.csproj` files for version mismatches
 
@@ -396,6 +414,7 @@ runs-on: windows-latest
 ### Workflow Doesn't Run
 
 **Check:**
+
 1. Is the file at `.github/workflows/build.yml` (at repository root)?
 2. Is the YAML syntax correct? (Use an online YAML validator)
 3. Did you push the file? (Check GitHub to verify)
@@ -404,25 +423,28 @@ runs-on: windows-latest
 ### "dotnet not found" Error
 
 **Solution:** Ensure you have this step before build:
+
 ```yaml
 - name: Setup .NET
   uses: actions/setup-dotnet@v4
   with:
-    dotnet-version: '11.0.x'
+    dotnet-version: "11.0.x"
 ```
 
 ### "NuGet restore failed"
 
 **Possible causes:**
+
 - Private NuGet feed requires authentication
 - Corrupted `packages.lock.json`
 
 **Solution:** Add authentication:
+
 ```yaml
 - name: Setup NuGet
   uses: NuGet/setup-nuget@v1
   with:
-    nuget-version: 'latest'
+    nuget-version: "latest"
 
 - name: Restore dependencies
   run: nuget restore
@@ -450,4 +472,4 @@ runs-on: windows-latest
 
 ---
 
-**Happy building! 🚀**
+### Happy building! 🚀\*\*

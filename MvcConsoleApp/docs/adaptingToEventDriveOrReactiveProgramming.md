@@ -1,5 +1,3 @@
-markdown
-
 # Adapting `Program.cs` (Console MVC) to Decoupled Control Events & Dependency Injection
 
 Your existing `Program.cs` already has a great foundation for **MVC (Model-View-Controller)**! However, because it is a Console app, it uses a procedural `while (true)` polling loop and `Console.ReadLine()` inside `Main()` rather than **Event-Driven controls** and **Dependency Injection (DI)**.

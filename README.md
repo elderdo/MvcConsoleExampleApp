@@ -159,6 +159,15 @@ The repository demonstrates why constraints matter:
 ## 📚 Learning Resources
 
 The [docs/](MvcConsoleApp/docs/) folder contains additional articles:
+
+### CommandRouter Pattern (Start Here!)
+- **INDEX.md** – Master index and navigation guide for CommandRouter documentation
+- **QUICK_START_ROUTING.md** – Quick 5-minute overview of the routing table pattern
+- **ROUTING_FLOW_DIAGRAM.md** – Visual diagrams showing how commands flow through the system
+- **ROUTING_PATTERN_EXPLANATION.md** – Deep technical explanation of why this pattern matters
+- **UNDERSTANDING_COMMANDROUTER.md** – Complete reference guide with examples and extensions
+
+### Architecture & Design Patterns
 - **AboutExtensions.md** – Understanding extension methods and command parsing
 - **csharp-enum-metadata-pattern.md** – Using enums with metadata for routing
 - **refactorPgm.md** – Step-by-step refactoring guide

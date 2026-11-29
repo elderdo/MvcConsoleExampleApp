@@ -2,7 +2,7 @@
 
 ## High-Level Architecture
 
-```
+```text
 ┌─────────────────────────────────────────────────────────────────┐
 │                     Console Application                          │
 └─────────────────────────────────────────────────────────────────┘
@@ -27,7 +27,7 @@
 
 ## Detailed Command Flow
 
-```
+```text
 USER ENTERS: "show-person 42"
 │
 ├─→ [1] RunLoop() reads line
@@ -62,7 +62,7 @@ USER ENTERS: "show-person 42"
 
 ## The Routing Table in Detail
 
-```
+```text
 ┌──────────────────────────────────────────────────────────────────┐
 │                        _routes Dictionary                         │
 │  Maps AppCommand → Action<string?>  (command verb → handler)     │
@@ -82,7 +82,7 @@ USER ENTERS: "show-person 42"
 
 ## Command Parsing Details (Enum Metadata)
 
-```
+```text
 AppCommand enum with metadata:
 
 ┌─────────────────────────────────────────────────────────┐
@@ -100,7 +100,7 @@ AppCommand enum with metadata:
 
 ## Class Interactions
 
-```
+```text
                         ┌──────────────┐
                         │  Program.cs  │
                         │  (Entry)     │
@@ -147,7 +147,7 @@ AppCommand enum with metadata:
 
 ## Loop State Management
 
-```
+```text
                      _isRunning = true
                             │
                             ↓
@@ -182,11 +182,12 @@ AppCommand enum with metadata:
 ## Comparison: Traditional vs Routing Table
 
 ### Traditional If/Else Approach
+
 ```csharp
 while (running)
 {
     var input = Console.ReadLine();
-    
+
     if (input == "list")
         controller.List(null);
     else if (input == "add-person")
@@ -208,6 +209,7 @@ while (running)
 ```
 
 ### Routing Table Approach (What We Use)
+
 ```csharp
 _routes = new Dictionary<AppCommand, Action<string?>>
 {
@@ -233,7 +235,7 @@ while (_isRunning)
 
 This pattern makes it easy to extend functionality:
 
-```
+```text
 ┌─────────────────────────────────────────┐
 │  Potential Extensions                   │
 ├─────────────────────────────────────────┤

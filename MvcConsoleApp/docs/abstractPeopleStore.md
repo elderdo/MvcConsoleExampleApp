@@ -41,7 +41,7 @@ public class PeopleStore : IPeopleStore
 }
 ```
 
-- Option 2: Generic Repository (IRepository<T>)
+- Option 2: Generic Repository (IRepository`<T>`)
 
   If you plan to expand this app to store other entities (like Order or Product) with integer IDs, define a base entity interface and a generic repository:
 
@@ -98,5 +98,5 @@ public IView DisplayPerson(int id)
 ```
 
 If you'd like to apply this refactoring to your file, let me know:
-• Whether you prefer IPeopleStore or the generic IRepository<T>
+• Whether you prefer IPeopleStore or the generic IRepository`<T>`
 • If you want an updated, annotated Program.cs download with MessageView and clean controller routing included

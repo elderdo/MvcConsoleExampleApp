@@ -12,7 +12,7 @@ Most beginner console apps look like this:
 while (running)
 {
     var input = Console.ReadLine();
-    
+
     if (input == "list")
     {
         controller.List();
@@ -37,6 +37,7 @@ while (running)
 ```
 
 **Problems with this approach:**
+
 - As you add more commands, the if/else chain becomes a "wall of code" that's hard to maintain
 - Logic is scattered throughout the method
 - Difficult to test individual command handling
@@ -57,6 +58,7 @@ _routes = new Dictionary<AppCommand, Action<string?>>
 ```
 
 Then in the main loop, it simply:
+
 1. Parse the command string
 2. Look it up in the dictionary
 3. Call the handler
@@ -73,6 +75,7 @@ if (_routes.TryGetValue(command, out var handler))
 ### 1. **Action<string?>** - The Handler Type
 
 An `Action<string?>` is a **delegate** (a type-safe function pointer). It represents a method that:
+
 - Takes an optional string argument (like a person ID)
 - Returns void (doesn't return a value)
 - Can be stored in a variable and called later
@@ -95,6 +98,7 @@ List,
 ```
 
 This allows:
+
 - Full command: `list`
 - Short alias: `ls`
 - Help description: `"List all people in the repository"`
@@ -105,17 +109,19 @@ The `CommandExtensions` class reads this metadata to convert user input ("list" 
 
 The pattern separates three distinct responsibilities:
 
-| Component | Responsibility |
-|-----------|-----------------|
-| **CommandRouter** | Runs the loop, parses input, dispatches to handlers |
+| Component            | Responsibility                                          |
+| -------------------- | ------------------------------------------------------- |
+| **CommandRouter**    | Runs the loop, parses input, dispatches to handlers     |
 | **PersonController** | Contains business logic (adding/listing/showing people) |
-| **MessageView** | Displays messages (welcome, errors, help) |
-| **AppCommand** | Defines available commands with metadata |
+| **MessageView**      | Displays messages (welcome, errors, help)               |
+| **AppCommand**       | Defines available commands with metadata                |
 
 ## Advantages of This Approach
 
 ### ✅ **Scalability**
+
 Adding a new command requires only ONE line in the dictionary:
+
 ```csharp
 [AppCommand.NewCommand] = controller.NewMethod,
 ```
@@ -123,10 +129,13 @@ Adding a new command requires only ONE line in the dictionary:
 No need to modify the parsing logic at all.
 
 ### ✅ **Maintainability**
+
 The routing table is a **declarative** list of "what commands exist and what they do." It's easy to scan and understand at a glance.
 
 ### ✅ **Testability**
+
 Each handler is independent and can be tested separately:
+
 ```csharp
 // Easy to test: just call the method directly
 controller.List(null);  // Test: does it list all people?
@@ -134,14 +143,18 @@ controller.Show("42");  // Test: does it show person with ID 42?
 ```
 
 ### ✅ **Flexibility**
+
 You can:
+
 - Change which handler handles a command (by updating the dictionary)
 - Add middleware (pre/post processing) around handlers
 - Create command aliases without code duplication
 - Use short aliases ("ls") alongside full names ("list")
 
 ### ✅ **Professional Structure**
+
 This is how real web frameworks work:
+
 - **ASP.NET Core**: Maps HTTP routes to controller actions
 - **Express.js (Node.js)**: Uses routing tables for API endpoints
 - **Django (Python)**: Uses URL routing patterns
@@ -152,7 +165,7 @@ By learning this pattern in a console app, you're building skills that transfer 
 
 Let's trace what happens when a user types: `show-person 42`
 
-```
+```text
 1. User types: "show-person 42"
    ↓
 2. RunLoop() reads the line and splits it:
@@ -179,6 +192,7 @@ Let's trace what happens when a user types: `show-person 42`
 ## When NOT to Use This Pattern
 
 For very simple scripts with just 2-3 commands, a simple if/else might be fine. But as soon as you're building something with:
+
 - More than a handful of commands
 - Need for future expansion
 - Testing requirements
@@ -189,7 +203,8 @@ For very simple scripts with just 2-3 commands, a simple if/else might be fine. 
 
 Once you understand this pattern, you can extend it:
 
-**1. Command Validation**
+### 1. Command Validation
+
 ```csharp
 // Map commands to their required arguments
 private readonly Dictionary<AppCommand, bool> _requiresArgument = new()
@@ -199,19 +214,22 @@ private readonly Dictionary<AppCommand, bool> _requiresArgument = new()
 };
 ```
 
-**2. Command History**
+### 2. Command History
+
 ```csharp
 private readonly List<string> _history = new();
 // Store each executed command to replay or undo
 ```
 
-**3. Async Commands**
+### 3. Async Commands
+
 ```csharp
 private readonly Dictionary<AppCommand, Func<string?, Task>> _asyncRoutes;
 // Support long-running operations like API calls
 ```
 
-**4. Command Middleware**
+### 4. Command Middleware
+
 ```csharp
 // Log all commands, measure execution time, etc.
 private T ExecuteWithMetrics<T>(AppCommand cmd, Func<T> handler)
@@ -231,10 +249,11 @@ private T ExecuteWithMetrics<T>(AppCommand cmd, Func<T> handler)
 ## Summary
 
 The CommandRouter pattern:
+
 - Uses a **dictionary** (routing table) instead of if/else chains
 - Maps **strongly-typed commands** to **handler methods**
 - Cleanly separates **parsing** from **execution**
-- Makes the codebase **scalable** and **maintainable**
+  f- Makes the codebase **scalable** and **maintainable**
 - Is a **professional pattern** used in real frameworks
 
 This is a small but powerful example of how **design patterns** improve code quality!
