@@ -1,12 +1,9 @@
 ﻿
 namespace MvcConsoleApp
 {
-    #region 5. Controller & Declarative Command Router
+  
 
-   
-    #endregion
-
-    #region 6. Application Entry Point (Composition Root)
+    #region Application Entry Point (Composition Root)
 
     public static class Program
     {
