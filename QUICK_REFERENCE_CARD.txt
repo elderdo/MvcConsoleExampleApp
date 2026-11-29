@@ -1,0 +1,226 @@
+╔════════════════════════════════════════════════════════════════════════════╗
+║                     COMMANDROUTER QUICK REFERENCE CARD                    ║
+║                        (Print this out & keep handy!)                     ║
+╚════════════════════════════════════════════════════════════════════════════╝
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ WHAT IS IT?                                                                 │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  A "dispatcher" that routes console commands to handler methods            │
+│  Instead of: if/else chains                                                │
+│  Uses: Dictionary (routing table) for cleaner, scalable code              │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ THE PATTERN IN ONE PICTURE                                                 │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  User Input     →    Parse      →    Lookup in    →    Execute            │
+│  "show-42"           verb=show         dictionary      handler(42)        │
+│                      arg=42           Handler found     Show person 42     │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ THE ROUTING DICTIONARY (THE MAGIC)                                         │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  _routes = new Dictionary<AppCommand, Action<string?>>                    │
+│  {                                                                         │
+│      [AppCommand.List]       = controller.List,                           │
+│      [AppCommand.AddPerson]  = controller.Add,                            │
+│      [AppCommand.ShowPerson] = controller.Show,                           │
+│      [AppCommand.Help]       = _ => messageView.ShowHelp(),               │
+│      [AppCommand.Exit]       = _ => { running = false; }                  │
+│  };                                                                        │
+│                                                                             │
+│  Each line says: "When user types X, call Y"                              │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ HOW IT WORKS (STEP BY STEP)                                               │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  Example: User types "show-person 42"                                     │
+│                                                                             │
+│  STEP 1: PARSE                                                            │
+│  --------                                                                  │
+│    var line = Console.ReadLine();     // "show-person 42"                │
+│    var parts = line.Split(' ', 2);    // ["show-person", "42"]           │
+│    verb = "show-person"                                                   │
+│    arg = "42"                                                             │
+│                                                                             │
+│  STEP 2: CONVERT TO ENUM                                                 │
+│  -------                                                                   │
+│    CommandExtensions.TryParseCommand("show-person", out var command)     │
+│    // Finds [Description("show-person")] in AppCommand enum              │
+│    command = AppCommand.ShowPerson                                       │
+│                                                                             │
+│  STEP 3: LOOKUP HANDLER                                                  │
+│  -------                                                                   │
+│    _routes.TryGetValue(AppCommand.ShowPerson, out var handler)           │
+│    // Finds in dictionary: AppCommand.ShowPerson → controller.Show       │
+│    handler = controller.Show                                             │
+│                                                                             │
+│  STEP 4: EXECUTE                                                         │
+│  -------                                                                   │
+│    handler("42")                       // Calls controller.Show("42")     │
+│    // Shows person with ID 42                                           │
+│                                                                             │
+│  STEP 5: REPEAT                                                          │
+│  -------                                                                   │
+│    while (_isRunning) → true          // Loop back to prompt             │
+│    Console.Write("> ");               // Show prompt again               │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ WHY USE THIS APPROACH?                                                     │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  TRADITIONAL (❌)                      │  ROUTING TABLE (✅)               │
+│  ─────────────────────────────────────┼─────────────────────────────────│
+│  if (input == "list")                 │  _routes[AppCommand.List]      │
+│    List();                            │    = controller.List;          │
+│  else if (input == "add")             │                                │
+│    Add(arg);                          │  if (_routes.TryGetValue(...)) │
+│  else if (input == "show")            │    handler(arg);               │
+│    Show(arg);                         │                                │
+│  else if (input == "help")            │  To add new command:           │
+│    Help();                            │  Just add one line to dict!    │
+│  else if (input == "exit")            │                                │
+│    Exit();                            │  vs                            │
+│  ...many more if/else...              │                                │
+│                                       │  Edit the entire if/else block │
+│  To add new command:                  │                                │
+│  Edit ENTIRE if/else block            │                                │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ KEY ADVANTAGES                                                             │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  ✓ CLEANER CODE       Dictionary is more readable than if/else chain      │
+│  ✓ EASY TO EXTEND     Add one line to add new command                    │
+│  ✓ PROFESSIONAL       Used in ASP.NET Core, Express.js, Django           │
+│  ✓ TESTABLE          Each handler is independent                          │
+│  ✓ MAINTAINABLE      Separation of concerns                               │
+│  ✓ SCALABLE          Works for 5 commands or 500 commands                │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ CLASS ROLES                                                                │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  CommandRouter      →  Main dispatcher; runs loop; handles routing        │
+│  PersonController   →  Business logic (List, Add, Show, Update, Delete)   │
+│  MessageView        →  Displays messages (welcome, errors, help)          │
+│  AppCommand         →  Enum of commands with metadata                     │
+│  CommandExtensions  →  Converts string to AppCommand enum                 │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ HOW TO ADD A NEW COMMAND                                                  │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  Example: Add a "count" command to show number of people                 │
+│                                                                             │
+│  STEP 1: Add to AppCommand enum (AppCommand.cs)                          │
+│  ──────                                                                    │
+│    [Description("count")]                                                │
+│    [CommandMeta("cnt", "Show number of people")]                         │
+│    Count,                                                                │
+│                                                                             │
+│  STEP 2: Add handler to PersonController                                 │
+│  ──────                                                                    │
+│    public void Count(string? arg)                                        │
+│    {                                                                      │
+│        int count = _repository.GetAll().Count();                        │
+│        _view.ShowInfo($"Total people: {count}");                        │
+│    }                                                                      │
+│                                                                             │
+│  STEP 3: Add to routing dictionary (CommandRouter.cs)                    │
+│  ──────                                                                    │
+│    [AppCommand.Count] = controller.Count,                                │
+│                                                                             │
+│  THAT'S IT! ✓ No need to modify parsing logic or main loop               │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ DOCUMENTATION FILES                                                        │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  📄 INDEX.md                              Master index & navigation        │
+│  📄 QUICK_START_ROUTING.md                5-min quick overview            │
+│  📄 ROUTING_FLOW_DIAGRAM.md               Visual diagrams                 │
+│  📄 ROUTING_PATTERN_EXPLANATION.md        Deep explanation                │
+│  📄 UNDERSTANDING_COMMANDROUTER.md        Complete reference              │
+│  📄 CommandRouter.cs                      Heavily commented source        │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ QUICK FACTS                                                                │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  Pattern Name:        Routing Table Pattern                               │
+│  Alternative Names:   Command Dispatcher, Route Mapping                   │
+│  Where Used:          Web frameworks, CLI apps, game engines             │
+│  Real Examples:       ASP.NET Core, Express.js, Django                   │
+│  Complexity:          Beginner-friendly with professional depth          │
+│  Learning Value:      ⭐⭐⭐⭐⭐ Excellent - widely applicable              │
+│  Production Ready:    ✓ Yes - used in production                         │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ BEST PRACTICES                                                             │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  1. Keep handlers focused          Each command does one thing            │
+│  2. Delegate to controllers        Don't put logic in dispatcher         │
+│  3. Use strong typing              AppCommand enum, not strings          │
+│  4. Use meaningful names           "show-person" not "sp"               │
+│  5. Add aliases for shortcuts      "ls" for "list", "?" for "help"     │
+│  6. Provide good help text         Users should know what commands do   │
+│  7. Handle errors gracefully       Unknown commands show helpful message │
+│  8. Test handlers independently    Each method can be unit tested        │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ EXTENSION IDEAS (NEXT LEVEL)                                              │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  1. Add logging            Log every command executed                     │
+│  2. Add history            Keep list of recent commands                   │
+│  3. Add undo              Undo the last operation                        │
+│  4. Add middleware         Pre/post-processing for commands              │
+│  5. Add permissions        Only allow certain commands for certain users  │
+│  6. Add async             Support long-running commands                  │
+│  7. Add aliases           Support multiple ways to type same command     │
+│  8. Add piping            Chain commands together                        │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+┌────────────────────────────────────────────────────────────────────────────┐
+│ REMEMBER                                                                   │
+├────────────────────────────────────────────────────────────────────────────┤
+│                                                                             │
+│  "Instead of if/else chains, use a dictionary to map commands to methods" │
+│                                                                             │
+│  This is a PROFESSIONAL PATTERN used in REAL APPLICATIONS                │
+│  You're learning architecture that matters! 🚀                           │
+│                                                                             │
+└────────────────────────────────────────────────────────────────────────────┘
+
+═════════════════════════════════════════════════════════════════════════════
+       Ready to learn more? Start with INDEX.md or QUICK_START_ROUTING.md
+═════════════════════════════════════════════════════════════════════════════
